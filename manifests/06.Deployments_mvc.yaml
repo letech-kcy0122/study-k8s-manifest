@@ -1,0 +1,155 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mvc-spring
+  namespace: frontend
+  labels:
+    app: project_spring
+    tier: deploy
+    version: v1.10.1
+spec:
+  replicas: 1
+  # strategy:
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: frontend # DEBUG
+  template:
+    metadata:
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+      labels:
+        app: project_spring
+        tier: frontend #DEBUG
+        version: v1.10.1
+      # annotations:
+    spec:
+      containers:
+      # - [0]
+      - name: mvc-spring
+        image: harbor.b.letech.kr/spring/mvc_spring:v1.11.1
+        imagePullPolicy: Always
+        ports:
+        # - [0]
+        - name: http
+          protocol: TCP
+          containerPort: 8080
+        envFrom:
+        - secretRef:
+            name: mariadb-secret
+        - configMapRef:
+            name: mvc-config
+        env:
+        - name: JAVA_OPTS
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: JAVA_OPTS
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: DB_PORT
+        - name: FILE_STORAGE_DIR
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: FILE_STORAGE_DIR
+        - name: USER_STORAGE_DIR
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: USER_STORAGE_DIR
+        - name: REST_API_URL_CMMN
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: REST_API_URL_CMMN
+        - name: REST_API_URL_USER
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: REST_API_URL_USER
+        - name: REST_API_URL_FILE
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: REST_API_URL_FILE
+        - name: TZ
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: TZ
+        - name: SPRING_DATASOURCE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: SPRING_DATASOURCE_URL
+        - name: SPRING_DATASOURCE_USERNAME
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: SPRING_DATASOURCE_USERNAME
+        - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: mvc-config
+              key: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+        volumeMounts:
+        - name: file-storage
+          mountPath: /app/file-storage
+        # ─────────────────────────────────────────────────────────────
+        # Probes: MVC FrontEnd 의존성 및 상태 체크
+        # ─────────────────────────────────────────────────────────────
+
+        # startupProbe: REST API 연결 확인
+        # initContainer 제거 - 이제 startupProbe가 REST API 대기
+        startupProbe:
+          tcpSocket:
+            host: rest-service.backend.svc.cluster.local
+            port: 8081
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 20  # 20 × 5초 = 100초 대기
+          successThreshold: 1
+
+        # readinessProbe: MVC 애플리케이션 준비 상태 확인
+        # Spring Boot 헬스 엔드포인트 활용
+        #        readinessProbe:
+        #          httpGet:
+        #            path: /actuator/health/readiness
+        #            port: 8080
+        #            scheme: HTTP
+        #          initialDelaySeconds: 40
+        #          periodSeconds: 10
+        #          timeoutSeconds: 5
+        #          failureThreshold: 3
+        #          successThreshold: 1
+
+        # livenessProbe: 런타임 상태 모니터링
+        # 응답 없으면 컨테이너 재시작
+        #        livenessProbe:
+        #          httpGet:
+        #            path: /actuator/health/liveness
+        #            port: 8080
+        #            scheme: HTTP
+        #          initialDelaySeconds: 70
+        #          periodSeconds: 30
+        #          timeoutSeconds: 5
+        #          failureThreshold: 3
+        #          successThreshold: 1
+      volumes:
+      - name: file-storage
+        persistentVolumeClaim:
+          claimName: mvc-pvc
+      imagePullSecrets:
+      - name: harbor-credentials
+      # affinity:

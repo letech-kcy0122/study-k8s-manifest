@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: mvc-spring-monitor
+  namespace: monitoring
+  labels:
+    release: prometheus-kube-prometheus-prometheus
+    app: project_spring
+    tier: frontend
+spec:
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: frontend
+  endpoints:
+  - port: http
+    interval: 30s
+    path: /actuator/prometheus
+    scrapeTimeout: 10s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rest-spring-monitor
+  namespace: monitoring
+  labels:
+    release: prometheus-kube-prometheus-prometheus
+    app: project_spring
+    tier: backend
+spec:
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: backend
+  endpoints:
+  - port: http
+    interval: 30s
+    path: /actuator/prometheus
+    scrapeTimeout: 10s
+

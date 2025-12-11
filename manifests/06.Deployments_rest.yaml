@@ -1,0 +1,135 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rest-spring
+  namespace: backend
+  labels:
+    app: project_spring
+    tier: deploy
+    version: v1.10.0
+spec:
+  replicas: 1
+  # strategy:
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: backend
+  template:
+    metadata:
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+        prometheus.io/path: "/actuator/prometheus"
+      labels:
+        app: project_spring
+        tier: backend
+        version: v1.10.0
+      # annotations:
+    spec:
+      containers:
+      # - [0]
+      - name: rest-spring
+        image: harbor.b.letech.kr/spring/rest_spring:v1.11.1
+        imagePullPolicy: Always
+        ports:
+        # - [0]
+        - name: http
+          protocol: TCP
+          containerPort: 8081
+        envFrom:
+        - secretRef:
+            name: mariadb-secret
+        - configMapRef:
+            name: rest-config
+        env:
+        - name: JAVA_OPTS
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: JAVA_OPTS
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: DB_PORT
+        - name: FILE_STORAGE_DIR
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: FILE_STORAGE_DIR
+        - name: REST_API_URL_CMMN
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: REST_API_URL_CMMN
+        - name: REST_API_URL_USER
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: REST_API_URL_USER
+        - name: REST_API_URL_FILE
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: REST_API_URL_FILE
+        - name: TZ
+          valueFrom:
+            configMapKeyRef:
+              name: rest-config
+              key: TZ
+        volumeMounts:
+        - name: file-storage
+          mountPath: /app/file-storage
+        # ─────────────────────────────────────────────────────────────
+        # Probes: REST API 의존성 및 상태 체크
+        # ─────────────────────────────────────────────────────────────
+
+        # startupProbe: MariaDB 연결 확인
+        # initContainer 제거 - 이제 startupProbe가 MariaDB 대기
+        startupProbe:
+          tcpSocket:
+            host: mariadb-service.database.svc.cluster.local
+            port: 3306
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 20  # 20 × 5초 = 100초 대기
+          successThreshold: 1
+
+        # readinessProbe: REST API 서비스 준비 상태 확인
+        # Spring Boot 애플리케이션 헬스 엔드포인트 활용
+        #        readinessProbe:
+        #          httpGet:
+        #            path: /actuator/health/readiness
+        #            port: 8081
+        #            scheme: HTTP
+        #          initialDelaySeconds: 30
+        #          periodSeconds: 10
+        #          timeoutSeconds: 5
+        #          failureThreshold: 3
+        #          successThreshold: 1
+
+        # livenessProbe: 런타임 상태 모니터링
+        # 응답 없으면 컨테이너 재시작
+        #        livenessProbe:
+        #          httpGet:
+        #            path: /actuator/health/liveness
+        #            port: 8081
+        #            scheme: HTTP
+        #          initialDelaySeconds: 60
+        #          periodSeconds: 30
+        #          timeoutSeconds: 5
+        #          failureThreshold: 3
+        #          successThreshold: 1
+      volumes:
+      - name: file-storage
+        persistentVolumeClaim:
+          claimName: rest-pvc
+      imagePullSecrets:
+      - name: harbor-credentials
+      # affinity:

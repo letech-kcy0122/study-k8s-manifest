@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: spring-app
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://gitlab.b.letech.kr/test-group/spring-app.git
+    targetRevision: main
+    path: manifests/
+  destination:
+    server: https://10.10.250.120:6443
+    namespace: spring-app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true # NS 자동 생성
+    - RespectIgnoreDifferences=true # 기존 리소스와의 충돌 해결 방식
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  info:
+  - name: 'Documentation'
+    value: 'https://gitlab.b.letech.kr/test-group/spring-app/-/blob/main/README.md'
+  - name: 'Support'
+    value: 'kcy0122@letech.kr'

@@ -1,0 +1,43 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rest-external-ingress
+  namespace: backend
+  labels:
+    app: project_spring
+    tier: ingress
+spec:
+  ingressClassName: cilium
+  rules:
+  - host: rest.b.letech.kr
+    http:
+      paths:
+      - backend:
+          service:
+            name: rest-external
+            port:
+              number: 81
+        path: /
+        pathType: Prefix
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mariadb-external-ingress
+  namespace: database
+  labels:
+    app: project_spring
+    tier: ingress
+spec:
+  ingressClassName: cilium
+  rules:
+  - host: mariadb.b.letech.kr
+    http:
+      paths:
+      - backend:
+          service:
+            name: mariadb-external
+            port:
+              number: 3306
+        path: /
+        pathType: Prefix

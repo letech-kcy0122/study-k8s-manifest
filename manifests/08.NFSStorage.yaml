@@ -1,0 +1,173 @@
+# mvc-pvc
+# rest-pvc
+# mariadb-pvc
+# project-spring-volume-frontend
+# project-spring-volume-backend
+# project-spring-volume-database
+# project-spring-sc-file-storage
+# project-spring-sc-database
+# --------------------------------
+# 1. 공유 NFS 경로용 PV (Frontend용)
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: project-spring-volume-frontend
+  labels:
+    app: project_spring
+    tier: storage
+    type: file-storage
+    component: frontend
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: project-spring-sc-file-storage
+  nfs:
+    server: 10.10.250.117
+    path: /srv/nfs/project_spring/file-storage
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - timeo=600
+    - retrans=2
+---
+# 2. 공유 NFS 경로용 PV (Backend용)
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: project-spring-volume-backend
+  labels:
+    app: project_spring
+    tier: storage
+    type: file-storage
+    component: backend
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: project-spring-sc-file-storage
+  nfs:
+    server: 10.10.250.117
+    path: /srv/nfs/project_spring/file-storage
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - timeo=600
+    - retrans=2
+---
+# 3. Database용 개별 PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: project-spring-volume-database
+  labels:
+    app: project_spring
+    tier: storage
+    type: database
+    component: database
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: project-spring-sc-database
+  nfs:
+    server: 10.10.250.117
+    path: /srv/nfs/project_spring/database
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - timeo=600
+    - retrans=2
+---
+# 4. StorageClass (Shared)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: project-spring-sc-file-storage
+provisioner: kubernetes.io/no-provisioner  # Static provisioning
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+# 5. StorageClass (Database)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: project-spring-sc-database
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+# 6. Frontend PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mvc-pvc
+  namespace: frontend
+  labels:
+    app: project_spring
+    tier: storage
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: project-spring-sc-file-storage
+  resources:
+    requests:
+      storage: 50Gi
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: storage
+      type: file-storage
+      component: frontend
+---
+# 7. Backend PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rest-pvc
+  namespace: backend
+  labels:
+    app: project_spring
+    tier: storage
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: project-spring-sc-file-storage
+  resources:
+    requests:
+      storage: 50Gi
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: storage
+      type: file-storage
+      component: backend
+---
+# 8. Database PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mariadb-pvc
+  namespace: database
+  labels:
+    app: project_spring
+    tier: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: project-spring-sc-database
+  resources:
+    requests:
+      storage: 10Gi
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: storage
+      type: database
+      component: database

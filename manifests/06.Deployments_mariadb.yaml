@@ -1,0 +1,168 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mariadb
+  namespace: database
+  labels:
+    app: project_spring
+    tier: deploy
+    version: v1.10.0
+spec:
+  serviceName: mariadb-service
+  replicas: 1
+  # strategy:
+  selector:
+    matchLabels:
+      app: project_spring
+      tier: database
+  template:
+    metadata:
+      labels:
+        app: project_spring
+        tier: database
+      # annotations:
+    spec:
+      containers:
+      # - [0]
+      - name: mariadb
+        image: harbor.b.letech.kr/spring/mariadb_spring:v1.11.0
+        imagePullPolicy: Always
+        ports:
+        # - [0]
+        - name: mysql
+          protocol: TCP
+          containerPort: 3306
+        envFrom:
+        - secretRef:
+            name: mariadb-secret
+        - configMapRef:
+            name: mariadb-config
+
+        env:
+        - name: MYSQL_INITDB_SKIP_TZINFO
+          value: "1"
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mariadb-secret
+              key: MYSQL_PASSWORD
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mariadb-secret
+              key: MYSQL_ROOT_PASSWORD
+        - name: MYSQL_DATABASE
+          valueFrom:
+            configMapKeyRef:
+              name: mariadb-config
+              key: MYSQL_DATABASE
+        - name: MYSQL_USER
+          valueFrom:
+            configMapKeyRef:
+              name: mariadb-config
+              key: MYSQL_USER
+        - name: TZ
+          valueFrom:
+            configMapKeyRef:
+              name: mariadb-config
+              key: TZ
+
+        volumeMounts:
+        - name: mariadb-storage
+          mountPath: /var/lib/mysql
+
+        # ─────────────────────────────────────────────────────────────
+        # Probes: MariaDB 헬스 체크
+        # ─────────────────────────────────────────────────────────────
+        
+        # startupProbe: 데이터베이스 초기화 완료 확인
+        # MariaDB 시작에는 시간이 걸리므로 failureThreshold를 높게 설정
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - |
+              mysql -u"${MYSQL_USER}" -p"${MYSQL_PASSWORD}" \
+                -h localhost \
+                -P 3306 \
+                -e "SELECT 1;" > /dev/null 2>&1
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 30  # 30 × 5초 = 150초 대기 (시작 충분 시간)
+          successThreshold: 1
+
+        # readinessProbe: 쿼리 처리 준비 상태 확인
+        # REST API가 이 상태로 데이터베이스 연결 시도
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - |
+              mysql -u"${MYSQL_USER}" -p"${MYSQL_PASSWORD}" \
+                -h localhost \
+                -P 3306 \
+                -e "SELECT 1;" > /dev/null 2>&1
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+          successThreshold: 1
+
+        # livenessProbe: 런타임 상태 모니터링
+        # 컨테이너 재시작 필요 여부 판단
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - |
+              mysql -u"${MYSQL_USER}" -p"${MYSQL_PASSWORD}" \
+                -h localhost \
+                -P 3306 \
+                -e "SELECT 1;" > /dev/null 2>&1
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+          successThreshold: 1
+      - name: mysqld-exporter
+        image: prom/mysqld-exporter:v0.16.0
+        args:
+          - --config.my-cnf=/etc/mysql/.my.cnf
+          - --collect.global_status
+          - --collect.global_variables
+          - --collect.info_schema.innodb_metrics
+          - --collect.info_schema.processlist
+          - --collect.info_schema.tables
+        volumeMounts:
+        - name: exporter-config
+          mountPath: /etc/mysql
+        ports:
+          - name: metrics
+            containerPort: 9104
+        startupProbe:
+          httpGet:
+            path: /
+            port: 9104
+          initialDelaySeconds: 30
+          periodSeconds: 5
+          failureThreshold: 10
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 9104
+          periodSeconds: 10
+          timeoutSeconds: 5
+      volumes:
+      - name: mariadb-storage
+        persistentVolumeClaim:
+          claimName: mariadb-pvc
+      - name: exporter-config
+        configMap:
+          name: mysqld-exporter-config
+      imagePullSecrets:
+      - name: harbor-credentials
+      # affinity:

@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mariadb
+  namespace: database
+spec:
+  serviceName: mariadb-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mariadb
+  template:
+    metadata:
+      labels:
+        app: mariadb
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9104"
+    spec:
+      containers:
+      # MariaDB 컨테이너
+      - name: mariadb
+        image: harbor.b.letech.kr/spring/mariadb_spring:v1.11.0
+        imagePullPolicy: Always
+        ports:
+        - name: mysql
+          containerPort: 3306
+        envFrom:
+        - secretRef:
+            name: mariadb-secret
+        - configMapRef:
+            name: mariadb-config
+        env:
+        - name: MYSQL_INITDB_SKIP_TZINFO
+          value: "1"
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mariadb-secret
+              key: MYSQL_PASSWORD
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mariadb-secret
+              key: MYSQL_ROOT_PASSWORD
+        - name: MYSQL_DATABASE
+          valueFrom:
+            configMapKeyRef:
+              name: mariadb-config
+              key: MYSQL_DATABASE
+        - name: MYSQL_USER
+          valueFrom:
+            configMapKeyRef:
+              name: mariadb-config
+              key: MYSQL_USER
+        - name: TZ
+          valueFrom:
+            configMapKeyRef:
+              name: mariadb-config
+              key: TZ
+        volumeMounts:
+        - name: mariadb-storage
+          mountPath: /var/lib/mysql
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - mysql -u"${MYSQL_USER}" -p"${MYSQL_PASSWORD}" -h localhost -e "SELECT 1;" > /dev/null 2>&1
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 30
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - mysql -u"${MYSQL_USER}" -p"${MYSQL_PASSWORD}" -h localhost -e "SELECT 1;" > /dev/null 2>&1
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          failureThreshold: 3
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - mysql -u"${MYSQL_USER}" -p"${MYSQL_PASSWORD}" -h localhost -e "SELECT 1;" > /dev/null 2>&1
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          failureThreshold: 3
+
+      # Exporter Sidecar
+      - name: mysqld-exporter
+        image: prom/mysqld-exporter:v0.16.0
+        ports:
+        - name: metrics
+          containerPort: 9104
+        env:
+        - name: DATA_SOURCE_NAME
+          value: "exporter:letih@tcp(127.0.0.1:3306)/"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 9104
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+      imagePullSecrets:
+      - name: harbor-credentials
+
+      volumes:
+      - name: mariadb-storage
+        persistentVolumeClaim:
+          claimName: mariadb-pvc

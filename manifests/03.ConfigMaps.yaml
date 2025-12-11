@@ -1,0 +1,73 @@
+# mvc-config
+# rest-config
+# mariadb-config
+#------------------------
+# mvc-config
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mvc-config
+  namespace: frontend
+  labels:
+    app: project_spring
+    tier: config
+data:
+  JAVA_OPTS: ""
+  DB_HOST: "mariadb"
+  DB_PORT: "3306"
+  FILE_STORAGE_DIR: "/app/file-storage"
+  USER_STORAGE_DIR: "/app/file-storage/user"
+  REST_API_URL_CMMN: "http://rest-service.backend.svc.cluster.local:8081/cmmn-management"
+  REST_API_URL_USER: "http://rest-service.backend.svc.cluster.local:8081/user-management"
+  REST_API_URL_FILE: "http://rest-service.backend.svc.cluster.local:8081/file-management"
+  TZ: "Asia/Seoul"
+  # mariadb-service
+  SPRING_DATASOURCE_URL: "jdbc:log4jdbc:mariadb://mariadb-service.database.svc.cluster.local:3306/mydb?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul"
+  SPRING_DATASOURCE_USERNAME: "letech"
+  SPRING_DATASOURCE_DRIVER_CLASS_NAME: "net.sf.log4jdbc.sql.jdbcapi.DriverSpy"
+---
+# rest-config
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rest-config
+  namespace: backend
+  labels:
+    app: project_spring
+    tier: config
+data:
+  JAVA_OPTS: ""
+  DB_HOST: "mariadb-service.database.svc.cluster.local"
+  DB_PORT: "3306"
+  FILE_STORAGE_DIR: "/app/file-storage"
+  REST_API_URL_CMMN: "http://rest-service.backend.svc.cluster.local:8081/cmmn-management"
+  REST_API_URL_USER: "http://rest-service.backend.svc.cluster.local:8081/user-management"
+  REST_API_URL_FILE: "http://rest-service.backend.svc.cluster.local:8081/file-management"
+  TZ: "Asia/Seoul"
+---
+# mariadb-config
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mariadb-config
+  namespace: database
+  labels:
+    app: project_spring
+    tier: config
+data:
+  MYSQL_DATABASE: "mydb"
+  MYSQL_USER: "letech"
+  TZ: "Asia/Seoul"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysqld-exporter-config
+  namespace: database
+data:
+  .my.cnf: |
+    [client]
+    user=exporter
+    password=letech
+    host=127.0.0.1
+    port=3306
